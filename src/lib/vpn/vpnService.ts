@@ -17,22 +17,16 @@ export interface VpnConfig {
 }
 
 function getLocalDefaultPrivateKey(): string | undefined {
-  const possiblePaths = [
-    path.join(os.homedir(), ".ssh", "id_rsa"),
-    path.join(os.homedir(), ".ssh", "id_ed25519"),
-    "C:\\Users\\Prakom\\.ssh\\id_rsa",
-  ];
-  for (const p of possiblePaths) {
-    if (fs.existsSync(p)) {
-      try {
-        console.log(`[SSH] Falling back to local private key from: ${p}`);
-        return fs.readFileSync(p, "utf8");
-      } catch (e) {
-        // ignore
-      }
-    }
+  if (process.env.SSH_PRIVATE_KEY?.trim()) {
+    return process.env.SSH_PRIVATE_KEY.trim();
   }
-  return undefined;
+  const keyPath = process.env.SSH_PRIVATE_KEY_PATH?.trim();
+  if (!keyPath) return undefined;
+  try {
+    return fs.readFileSync(keyPath, "utf8");
+  } catch {
+    return undefined;
+  }
 }
 
 export class VpnManagementService {
@@ -269,7 +263,7 @@ PostDown = iptables -t nat -D POSTROUTING -o ${defaultInterface} -j MASQUERADE`;
       address: client.vpnServer.publicIp,
       port: 22,
       username: client.vpnServer.sshUser || "serverwg",
-      privateKey: client.vpnServer.sshPrivateKey,
+      privateKey: client.vpnServer.sshPrivateKey ?? undefined,
     };
 
     try {
@@ -366,7 +360,7 @@ PostDown = iptables -t nat -D POSTROUTING -o ${defaultInterface} -j MASQUERADE`;
       address: server.publicIp,
       port: 22,
       username: server.sshUser || "serverwg",
-      privateKey: server.sshPrivateKey,
+      privateKey: server.sshPrivateKey ?? undefined,
     };
 
     try {
@@ -397,6 +391,64 @@ PostDown = iptables -t nat -D POSTROUTING -o ${defaultInterface} -j MASQUERADE`;
         data: { isUsed: false },
       }),
     ]);
+  }
+
+  /**
+   * Internal method called by vpnWorker to handle async SSH provisioning.
+   */
+  async processProvisioning({
+    userId,
+    serverId,
+    publicIp,
+    internalIp,
+    portMappings,
+  }: {
+    userId: string;
+    serverId: string;
+    publicIp: string;
+    internalIp: string;
+    portMappings: { publicPort: number; localPort: number }[];
+  }) {
+    const server = await prisma.vpnServer.findUnique({ where: { id: serverId } });
+    if (!server) throw new Error("VPN Server not found");
+
+    const sshConfig: VpnConfig = {
+      address: server.publicIp,
+      port: 22,
+      username: server.sshUser || "serverwg",
+      privateKey: server.sshPrivateKey ?? undefined,
+    };
+
+    let conn: Client | null = null;
+    try {
+      conn = await this.getSshClientWithFallback(sshConfig);
+      const privateKey = await this.executeCommand(conn, "wg genkey");
+      const publicKey = await this.executeCommand(conn, `echo ${privateKey} | wg pubkey`);
+
+      await this.executeCommand(conn, `wg set wg0 peer ${publicKey} allowed-ips ${internalIp}/32`);
+
+      for (const mapping of portMappings) {
+        await this.executeCommand(
+          conn,
+          `iptables -t nat -A PREROUTING -d ${publicIp} -p tcp --dport ${mapping.publicPort} -j DNAT --to-destination ${internalIp}:${mapping.localPort}`
+        );
+      }
+      await this.executeCommand(conn, `iptables -t nat -A POSTROUTING -o wg0 -d ${internalIp} -j MASQUERADE`);
+
+      await prisma.vpnClient.updateMany({
+        where: { userId, internalIp },
+        data: {
+          publicKey,
+          privateKey,
+          status: VpnStatus.ACTIVE,
+        },
+      });
+    } catch (error) {
+      console.error(`[Provisioning Error] User ${userId}:`, error);
+      throw error;
+    } finally {
+      if (conn) conn.end();
+    }
   }
 
   /**
@@ -445,7 +497,7 @@ PostDown = iptables -t nat -D POSTROUTING -o ${defaultInterface} -j MASQUERADE`;
       address: server.publicIp,
       port: 22,
       username: server.sshUser || "serverwg",
-      privateKey: server.sshPrivateKey,
+      privateKey: server.sshPrivateKey ?? undefined,
     };
 
     let conn: Client | null = null;
@@ -517,7 +569,7 @@ PostDown = iptables -t nat -D POSTROUTING -o ${defaultInterface} -j MASQUERADE`;
   async revokeVpnClient(clientId: string) {
   const client = await prisma.vpnClient.findUnique({
     where: { id: clientId },
-    include: { vpnServer: true }
+    include: { vpnServer: true, portMappings: true }
   });
 
   if (!client) throw new Error("VPN Client not found");
@@ -526,7 +578,7 @@ PostDown = iptables -t nat -D POSTROUTING -o ${defaultInterface} -j MASQUERADE`;
     address: client.vpnServer.publicIp,
     port: 22,
     username: client.vpnServer.sshUser || "serverwg",
-    privateKey: client.vpnServer.sshPrivateKey,
+    privateKey: client.vpnServer.sshPrivateKey ?? undefined,
   };
 
   // 1. Coba hapus peer & iptables di server
@@ -535,11 +587,15 @@ PostDown = iptables -t nat -D POSTROUTING -o ${defaultInterface} -j MASQUERADE`;
     try {
       await this.executeCommand(conn, `wg set wg0 peer ${client.publicKey} remove`);
       if (client.allocatedPublicIp) {
-        // Abaikan error jika rule iptables tidak ditemukan
-        await this.executeCommand(
-          conn,
-          `iptables -t nat -D PREROUTING -d ${client.allocatedPublicIp} -p tcp --dport ${client.publicPort || 80} -j DNAT --to-destination ${client.internalIp}:${client.localPort || 80} || true`
-        );
+        const mappings = client.portMappings.length > 0
+          ? client.portMappings
+          : [{ publicPort: 80, localPort: 80 }];
+        for (const mapping of mappings) {
+          await this.executeCommand(
+            conn,
+            `iptables -t nat -D PREROUTING -d ${client.allocatedPublicIp} -p tcp --dport ${mapping.publicPort} -j DNAT --to-destination ${client.internalIp}:${mapping.localPort} || true`
+          );
+        }
         await this.executeCommand(
           conn,
           `iptables -t nat -D POSTROUTING -o wg0 -d ${client.internalIp} -j MASQUERADE || true`

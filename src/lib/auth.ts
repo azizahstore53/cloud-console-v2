@@ -43,6 +43,7 @@ const credentialsSchema = z.object({
 export const { handlers, signIn, signOut, auth } = NextAuth({
   adapter: PrismaAdapter(prisma),
   session: { strategy: "jwt" },
+  trustHost: true,
   pages: {
     signIn: "/login",
   },
@@ -76,8 +77,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         loginRateLimiter.reset(rateLimitKey);
 
         const requires2FA = user.twoFactorEnabled || isStaff(user.role);
-        const isVerified = user.lastTwoFactorVerifiedAt &&
-                           (Date.now() - user.lastTwoFactorVerifiedAt.getTime() < 24 * 60 * 60 * 1000);
+        const isVerified = Boolean(
+          user.lastTwoFactorVerifiedAt &&
+            Date.now() - user.lastTwoFactorVerifiedAt.getTime() < 24 * 60 * 60 * 1000
+        );
 
         return {
           id: user.id,
@@ -119,8 +122,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
           if (dbUser) {
             const requires2FA = dbUser.twoFactorEnabled || isStaff(dbUser.role);
-            const isVerified = dbUser.lastTwoFactorVerifiedAt &&
-                               (Date.now() - dbUser.lastTwoFactorVerifiedAt.getTime() < 24 * 60 * 60 * 1000);
+            const isVerified = Boolean(
+              dbUser.lastTwoFactorVerifiedAt &&
+                Date.now() - dbUser.lastTwoFactorVerifiedAt.getTime() < 24 * 60 * 60 * 1000
+            );
 
             token.twoFactorPending = requires2FA && !isVerified;
             token.twoFactorVerified = !requires2FA || isVerified;

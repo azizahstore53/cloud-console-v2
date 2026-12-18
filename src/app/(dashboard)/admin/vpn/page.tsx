@@ -180,8 +180,8 @@ export default function VpnServerAdminPage() {
                 ))}
               </TableBody>
             </Table>
-          </CardContent>
-        </Card>
+          )}
+        </CardContent>
       </Card>
     </div>
   );

@@ -15,8 +15,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 export default function VpnSettingsPage() {
   const [loading, setLoading] = useState(false);
   const [provisioning, setProvisioning] = useState(false);
-  const [servers, setServers] = useState([]);
-  const [selectedServer, setSelectedServer] = useState(null);
+  const [servers, setServers] = useState<any[]>([]);
+  const [selectedServer, setSelectedServer] = useState<any>(null);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [authMethod, setAuthMethod] = useState<"password" | "key">("password");
 

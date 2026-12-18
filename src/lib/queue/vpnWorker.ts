@@ -1,6 +1,7 @@
-import { Worker } from 'bullmq';
-import { redisConnection, VPN_QUEUE_NAME } from './redis';
-import { VpnProvisioningJobData } from './vpnQueue';
+import { Worker } from "bullmq";
+import { VpnStatus } from "@prisma/client";
+import { redisConnection } from "./redis";
+import { VPN_QUEUE_NAME, type VpnProvisioningJobData } from "./vpnQueue";
 import { vpnService } from '@/lib/vpn/vpnService';
 import { prisma } from '@/lib/prisma';
 
@@ -32,7 +33,7 @@ export const vpnWorker = new Worker(
           userId,
           internalIp
         },
-        data: { status: 'FAILED' }
+        data: { status: VpnStatus.FAILED }
       });
 
       throw error; // BullMQ will handle retry based on config

@@ -85,7 +85,7 @@ async function main() {
       email: "demo@cloudconsole.dev",
       name: "Demo User",
       passwordHash: userPasswordHash,
-      role: "USER",
+      role: "CUSTOMER",
       balance: 500_000,
       emailVerified: new Date(),
     },

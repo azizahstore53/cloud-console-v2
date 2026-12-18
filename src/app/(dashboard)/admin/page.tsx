@@ -291,7 +291,7 @@ function VpnPoolSection() {
       const res = await fetch(`/api/vpn/servers/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error(await res.text());
       toast.success("Gateway server deleted and resources cleaned up successfully");
-      await fetchServers();
+      await fetchPoolData();
     } catch (err: any) {
       toast.error(err.message || "Failed to delete server");
     } finally {

@@ -8,10 +8,8 @@ export const metadata = {
   description: "Artikel dan panduan seputar VPS, hosting, dan layanan cloud lainnya.",
 };
 
-// Re-render at most once a minute — articles don't change second-to-second,
-// and this keeps the public page fast without needing a manual cache-bust
-// every time an admin (or the bot) publishes something new.
-export const revalidate = 60;
+// Render dynamically per request so Docker image builds do not require a live database.
+export const dynamic = "force-dynamic";
 
 export default async function BeritaListPage() {
   const articles = await prisma.news.findMany({

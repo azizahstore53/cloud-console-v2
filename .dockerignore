@@ -1,0 +1,22 @@
+.git
+.gitignore
+.next
+.vercel
+node_modules
+npm-debug.log*
+.env
+.env.*
+!.env.example
+uploads
+dist
+build
+*.log
+.DS_Store
+tsconfig.tsbuildinfo
+src - Copy
+ngrok.exe
+id_rsa
+vpn_cloud_key*
+vpn_test_key*
+*.md
+!README.md

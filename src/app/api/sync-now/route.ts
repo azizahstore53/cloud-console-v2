@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth";
 import { isStaff } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getPaymentGateway } from "@/lib/payment/PaymentGatewayAdapter";
-import { confirmTopUp } from "@/lib/billing/calculator";
+import { confirmTopUp, toTopUpGateway } from "@/lib/billing/calculator";
 
 export async function GET(req: NextRequest) {
   const session = await auth();
@@ -37,12 +37,15 @@ export async function GET(req: NextRequest) {
 
     for (const tx of pendingTransactions) {
       try {
+        if (!gateway.getPaymentStatus) {
+          continue;
+        }
         const statusResult = await gateway.getPaymentStatus(tx.gatewayRef!);
 
         if (statusResult.status === "PAID") {
           await confirmTopUp({
             transactionId: tx.id,
-            gateway: gateway.gatewayName
+            gateway: toTopUpGateway(gateway.gatewayName)
           });
           paidCount++;
         } else if (statusResult.status === "EXPIRED") {

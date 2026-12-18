@@ -39,6 +39,7 @@ export interface WebhookPaymentEvent {
 export interface PaymentGatewayAdapter {
   readonly gatewayName: string;
   createInvoice(params: CreatePaymentInvoiceParams): Promise<PaymentInvoiceResult>;
+  getPaymentStatus?(paymentId: string): Promise<PaymentStatusResult>;
   verifyWebhookSignature(payload: string, signatureHeader: string): boolean;
   /**
    * Normalizes a gateway's own webhook payload shape into a common event.
@@ -73,6 +74,10 @@ class MockPaymentGateway implements PaymentGatewayAdapter {
       status: "PENDING",
       expiryDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
     };
+  }
+
+  async getPaymentStatus(): Promise<PaymentStatusResult> {
+    return { status: "PENDING" };
   }
 
   verifyWebhookSignature(): boolean {

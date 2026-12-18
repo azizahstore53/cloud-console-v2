@@ -1,5 +1,5 @@
-import { prisma } from "../lib/prisma";
-import { vpnService } from "../lib/vpn/vpnService";
+import { prisma } from "../src/lib/prisma";
+import { vpnService } from "../src/lib/vpn/vpnService";
 
 async function runHealthCheck() {
   console.log(`[${new Date().toISOString()}] Starting VPN Health Check...`);

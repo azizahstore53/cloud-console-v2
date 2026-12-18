@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { timeAgo } from "@/lib/utils";
 import { Cloud, ArrowLeft } from "lucide-react";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 export default async function BeritaDetailPage({ params }: { params: { slug: string } }) {
   const article = await prisma.news.findUnique({ where: { slug: params.slug } });

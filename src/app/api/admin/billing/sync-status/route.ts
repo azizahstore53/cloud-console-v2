@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth";
 import { isStaff } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getPaymentGateway } from "@/lib/payment/PaymentGatewayAdapter";
-import { confirmTopUp } from "@/lib/billing/calculator";
+import { confirmTopUp, toTopUpGateway } from "@/lib/billing/calculator";
 
 export async function POST(req: NextRequest) {
   const session = await auth();
@@ -43,6 +43,9 @@ export async function POST(req: NextRequest) {
 
     for (const tx of pendingTransactions) {
       try {
+        if (!gateway.getPaymentStatus) {
+          continue;
+        }
         // Use the gateway adapter to get the latest status from the provider
         const statusResult = await gateway.getPaymentStatus(tx.gatewayRef!);
 
@@ -50,7 +53,7 @@ export async function POST(req: NextRequest) {
           // Use the same confirmTopUp logic as the webhook to ensure idempotency
           await confirmTopUp({
             transactionId: tx.id,
-            gateway: gateway.gatewayName
+            gateway: toTopUpGateway(gateway.gatewayName)
           });
           results.paid++;
         } else if (statusResult.status === "EXPIRED") {
