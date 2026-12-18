@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { toast } from "sonner";
  * hosted invoice URL instead, and payment confirmation arrives via the
  * webhook at /api/webhooks/payment.
  */
-export default function MockCheckoutPage() {
+function MockCheckoutContent() {
   const router = useRouter();
   const params = useSearchParams();
   const displayAmount = Number(params.get("amount") ?? 0); // cosmetic only — see handlePay
@@ -79,5 +79,19 @@ export default function MockCheckoutPage() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+export default function MockCheckoutPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-muted/30 p-4">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      }
+    >
+      <MockCheckoutContent />
+    </Suspense>
   );
 }
